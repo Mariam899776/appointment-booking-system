@@ -4,7 +4,7 @@
 
 Live: https://maw3id-five.vercel.app
 
-![The live site](docs/screenshot.png)
+![The live site](docs/screenshot.jpg)
 
 ## التقنيات (Tech Stack)
 
