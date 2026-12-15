@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import pg from 'pg';
 import { hashPassword } from './auth.js';
 
@@ -76,13 +75,14 @@ async function seed(db) {
   await set('admin_username', 'admin');
   const pw = await db.query("SELECT value FROM settings WHERE key='admin_password_hash'");
   if (!pw.rows[0]) {
-    // No password yet. Use ADMIN_PASSWORD if it is set, otherwise make a random one and
-    // print it once, so a fresh database never starts with a password anyone can read.
-    const initial = process.env.ADMIN_PASSWORD || crypto.randomBytes(6).toString('base64url');
-    await set('admin_password_hash', hashPassword(initial));
-    if (!process.env.ADMIN_PASSWORD) {
-      console.log('Admin password for this install: ' + initial);
-      console.log('Sign in and change it from the dashboard.');
+    // The first password comes from ADMIN_PASSWORD. Nothing is generated and nothing is
+    // printed, so a database that is missing the variable simply has the admin page closed
+    // until it is set and the app is restarted.
+    const initial = process.env.ADMIN_PASSWORD || '';
+    if (initial) {
+      await set('admin_password_hash', hashPassword(initial));
+    } else {
+      console.log('No admin password yet: set ADMIN_PASSWORD and restart, or keep using the one already stored.');
     }
   }
   if (Number(has) > 0) return;
