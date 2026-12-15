@@ -1,7 +1,7 @@
 {
   "name": "maw3id",
   "version": "1.0.0",
-  "description": "Maw3id - appointment booking system for clinics and salons (React + Node.js + SQLite)",
+  "description": "Maw3id - appointment booking system for clinics and salons (React + Node.js + PostgreSQL)",
   "type": "module",
   "main": "server/src/index.js",
   "scripts": {
