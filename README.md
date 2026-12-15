@@ -111,6 +111,10 @@ npm test
 
 The suite covers slot generation (working hours, breaks, blocked days, existing bookings) and the API routes end to end against a test database. It needs `TEST_DATABASE_URL`, because the tests wipe the tables they use.
 
+## Architecture
+
+![Architecture](docs/architecture.png)
+
 ## How this was built
 
 I chose the idea, wrote the requirements and decided what shipped.
