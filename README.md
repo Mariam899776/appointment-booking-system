@@ -4,6 +4,8 @@
 
 Live: https://maw3id-five.vercel.app
 
+![The live site](docs/screenshot.png)
+
 ## التقنيات (Tech Stack)
 
 | الجزء | التقنية |
