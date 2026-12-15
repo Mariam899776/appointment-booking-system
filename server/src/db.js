@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import pg from 'pg';
 import { hashPassword } from './auth.js';
 
@@ -74,7 +75,16 @@ async function seed(db) {
   await set('booking_window_days', '14');
   await set('admin_username', 'admin');
   const pw = await db.query("SELECT value FROM settings WHERE key='admin_password_hash'");
-  if (!pw.rows[0]) await set('admin_password_hash', hashPassword('clinic123'));
+  if (!pw.rows[0]) {
+    // No password yet. Use ADMIN_PASSWORD if it is set, otherwise make a random one and
+    // print it once, so a fresh database never starts with a password anyone can read.
+    const initial = process.env.ADMIN_PASSWORD || crypto.randomBytes(6).toString('base64url');
+    await set('admin_password_hash', hashPassword(initial));
+    if (!process.env.ADMIN_PASSWORD) {
+      console.log('Admin password for this install: ' + initial);
+      console.log('Sign in and change it from the dashboard.');
+    }
+  }
   if (Number(has) > 0) return;
 
   const svc = (n, d, p, s) => db.query('INSERT INTO services (name, duration_min, price, sort) VALUES ($1,$2,$3,$4)', [n, d, p, s]);
