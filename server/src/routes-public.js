@@ -4,6 +4,7 @@ import { getSetting, one, all } from './db.js';
 import { availableSlots, weekdayOf, isValidDate, todayStr, nowMinutes, toHHMM, localNow } from './slots.js';
 import { rateLimit } from './auth.js';
 
+// The statuses that still hold a slot. A cancelled or finished booking frees its time.
 const ACTIVE_STATUSES = ['pending', 'confirmed'];
 
 // Wrap async handlers so rejections reach the error middleware (Express 4).
@@ -11,8 +12,12 @@ const h = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
 export function publicRoutes(db) {
   const r = Router();
+  // Twenty booking attempts per address every ten minutes. Enough for a family
+  // booking together, not enough for someone filling the calendar.
   const bookingLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 20 });
 
+  // Everything under here is open to anyone: the visitor needs it before signing in,
+  // and none of it exposes a customer.
   r.get('/business', h(async (req, res) => {
     res.json({
       name: await getSetting(db, 'business_name'),
@@ -30,6 +35,9 @@ export function publicRoutes(db) {
     res.json(await all(db, 'SELECT id, name, title FROM staff WHERE active=1 ORDER BY id'));
   }));
 
+  // The times a customer can pick. Four checks run in order: the date is real, the
+  // service and the staff member exist, the day is not blocked, and the date sits
+  // inside the booking window the owner set.
   r.get('/slots', h(async (req, res) => {
     const { staff_id, service_id, date } = req.query;
     if (!isValidDate(date || '')) return res.status(400).json({ error: 'bad_date' });
@@ -45,6 +53,8 @@ export function publicRoutes(db) {
     res.json({ date, slots: (await slotsFor(db, staff.id, service, date)).map(toHHMM) });
   }));
 
+  // The booking itself. createBooking does the real work; the try/catch turns the
+  // errors it throws into a status code and a short code the page can translate.
   r.post('/bookings', bookingLimiter, h(async (req, res) => {
     try {
       res.status(201).json(await createBooking(db, req.body || {}));
@@ -54,12 +64,16 @@ export function publicRoutes(db) {
     }
   }));
 
+  // Looking up a booking needs the code and the phone number together, so knowing one
+  // is not enough to read someone else's appointment.
   r.post('/bookings/lookup', h(async (req, res) => {
     const booking = await findByCodeAndPhone(db, req.body || {});
     if (!booking) return res.status(404).json({ error: 'not_found' });
     res.json(await publicView(db, booking));
   }));
 
+  // Cancelling goes through the same code and phone check, and a booking that already
+  // happened cannot be cancelled from here.
   r.post('/bookings/cancel', h(async (req, res) => {
     const booking = await findByCodeAndPhone(db, req.body || {});
     if (!booking) return res.status(404).json({ error: 'not_found' });
@@ -87,6 +101,8 @@ export function addDaysSafe(dateStr, n) {
 
 // Validate and insert a booking inside a transaction (shared by the web form and the AI assistant).
 export async function createBooking(db, { service_id, staff_id, date, time, name, phone, notes }) {
+  // Clean and check the input first, so nothing reaches the database that the page
+  // would not have accepted either.
   const cleanName = String(name || '').trim();
   const cleanPhone = String(phone || '').replace(/[\s-]/g, '');
   if (cleanName.length < 2 || cleanName.length > 80) throw httpError(400, 'bad_name');
@@ -109,7 +125,7 @@ export async function createBooking(db, { service_id, staff_id, date, time, name
     if (await one(client, 'SELECT 1 FROM blocked_days WHERE date=$1', [date])) throw httpError(409, 'day_blocked');
     const free = (await slotsFor(client, staff.id, service, date)).includes(startMin);
     if (!free) throw httpError(409, 'slot_taken');
-    const code = 'MW-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    const code = 'MW-' + crypto.randomBytes(3).toString('hex').toUpperCase();   // the customer's reference
     await client.query(
       `INSERT INTO bookings (code, service_id, staff_id, date, start_min, end_min, customer_name, customer_phone, notes)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
@@ -128,6 +144,7 @@ export async function createBooking(db, { service_id, staff_id, date, time, name
 // Free start times (minutes) for one staff member + service + date.
 // `qr` is the pool or a transaction client.
 export async function slotsFor(qr, staffId, service, date) {
+  // Working hours for that weekday, then the bookings already holding a slot that day.
   const hours = await one(qr, 'SELECT start_min, end_min FROM staff_hours WHERE staff_id=$1 AND weekday=$2', [staffId, weekdayOf(date)]);
   const taken = await all(qr,
     "SELECT start_min, end_min FROM bookings WHERE staff_id=$1 AND date=$2 AND status IN ('pending','confirmed')",

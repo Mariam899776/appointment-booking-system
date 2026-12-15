@@ -4,11 +4,14 @@
 export const WEEKDAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 export function toMin(hhmm) {
+  // "09:30" becomes 570. Everything inside the app works in minutes, so adding a
+  // duration is plain arithmetic.
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + m;
 }
 
 export function toHHMM(min) {
+  // The other way round, for showing a time in the browser.
   return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 }
 
@@ -19,6 +22,8 @@ export function weekdayOf(dateStr) {
 }
 
 export function overlaps(aStart, aEnd, bStart, bEnd) {
+  // Two bookings clash only when each one starts before the other ends.
+  // Touching ends, such as 10:00 to 11:00 and 11:00 to 12:00, are not a clash.
   return aStart < bEnd && bStart < aEnd;
 }
 
@@ -31,11 +36,13 @@ export function overlaps(aStart, aEnd, bStart, bEnd) {
  * @param nowMin   minutes since midnight "now" (bookings in the past are hidden), or null to ignore
  */
 export function availableSlots(hours, taken, duration, step, nowMin = null) {
-  if (!hours) return [];
+  if (!hours) return [];   // null means that person is off that day
   const slots = [];
+  // Walk the working day in steps and keep a start time only if the whole service
+  // fits before the end of the day and does not run into a booking already made.
   for (let start = hours.start_min; start + duration <= hours.end_min; start += step) {
     const end = start + duration;
-    if (nowMin !== null && start <= nowMin) continue;
+    if (nowMin !== null && start <= nowMin) continue;   // a slot that already passed today
     if (taken.some((b) => overlaps(start, end, b.start_min, b.end_min))) continue;
     slots.push(start);
   }
@@ -43,10 +50,14 @@ export function availableSlots(hours, taken, duration, step, nowMin = null) {
 }
 
 export function isValidDate(s) {
+  // The shape has to be YYYY-MM-DD and the date has to be a real one, so 2026-02-31
+  // is refused even though it looks right.
   return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(new Date(s).getTime());
 }
 
 export function todayStr(now = new Date()) {
+  // Local date as YYYY-MM-DD. Built by hand instead of toISOString(), because
+  // toISOString() uses UTC and would flip the day near midnight in Cairo.
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
@@ -61,6 +72,8 @@ export function localNow(tz = process.env.BIZ_TZ || 'Africa/Cairo') {
 }
 
 export function addDays(dateStr, n) {
+  // Adds days to a date string and gives back a date string. The Date object is only
+  // there to handle month ends and leap years for us.
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(y, m - 1, d + n);
   return todayStr(dt);
