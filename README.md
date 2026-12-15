@@ -2,6 +2,8 @@
 
 نظام حجز مواعيد كامل: العميل يحجز من صفحة واحدة من غير تسجيل، وصاحب المكان يدير كل حاجة من لوحة إدارة محمية بكلمة سر.
 
+Live: https://maw3id-five.vercel.app
+
 ## التقنيات (Tech Stack)
 
 | الجزء | التقنية |
@@ -98,3 +100,19 @@ A chat widget ("مساعد الحجز") on the public pages books appointments f
   slot and booking functions. Optional `GEMINI_MODEL` (default `gemini-2.5-flash`).
 
 Both modes book only through the same transaction as the website form, so double-booking is impossible.
+
+## Tests
+
+```bash
+npm test
+```
+
+The suite covers slot generation (working hours, breaks, blocked days, existing bookings) and the API routes end to end against a test database. It needs `TEST_DATABASE_URL`, because the tests wipe the tables they use.
+
+## How this was built
+
+I chose the idea, wrote the requirements and decided what shipped.
+An AI assistant wrote a large part of the code with me, including most of the first drafts.
+I reviewed every file, ran the app and the tests, and fixed what broke.
+When something did not match what I wanted, I changed it or had it redone.
+The limits above are things I ran into while testing, not guesses.
