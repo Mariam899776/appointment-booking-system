@@ -51,8 +51,12 @@ export function availableSlots(hours, taken, duration, step, nowMin = null) {
 
 export function isValidDate(s) {
   // The shape has to be YYYY-MM-DD and the date has to be a real one, so 2026-02-31
-  // is refused even though it looks right.
-  return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(new Date(s).getTime());
+  // is refused even though it looks right. new Date('2026-02-31') rolls over to
+  // 3 March instead of failing, so the parts are compared back after parsing.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
 export function todayStr(now = new Date()) {
