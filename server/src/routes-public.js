@@ -122,6 +122,10 @@ export async function createBooking(db, { service_id, staff_id, date, time, name
   const client = await db.connect();
   try {
     await client.query('BEGIN');
+    // Lock this staff member for the rest of the transaction. Two requests that
+    // arrive at the same moment queue here, so the second one re-reads the day after
+    // the first one has committed and sees its slot as taken.
+    await client.query('SELECT id FROM staff WHERE id=$1 FOR UPDATE', [staff.id]);
     if (await one(client, 'SELECT 1 FROM blocked_days WHERE date=$1', [date])) throw httpError(409, 'day_blocked');
     const free = (await slotsFor(client, staff.id, service, date)).includes(startMin);
     if (!free) throw httpError(409, 'slot_taken');
