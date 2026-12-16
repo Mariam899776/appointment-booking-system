@@ -23,7 +23,7 @@ async function migrate(db) {
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL,
     duration_min INTEGER NOT NULL CHECK (duration_min BETWEEN 5 AND 480),
-    price REAL NOT NULL DEFAULT 0,
+    price numeric(10,2) NOT NULL DEFAULT 0,
     active INTEGER NOT NULL DEFAULT 1,
     sort INTEGER NOT NULL DEFAULT 0
   );
@@ -62,6 +62,15 @@ async function migrate(db) {
   CREATE INDEX IF NOT EXISTS idx_bookings_slot ON bookings (staff_id, date, start_min, end_min);
   CREATE INDEX IF NOT EXISTS idx_bookings_phone ON bookings (customer_phone);
   `);
+  // Price used to be stored as a float, which drifts once amounts are added up
+  // (150.10 is held as 150.100006...). Existing databases are converted in place to
+  // the exact type, keeping the value to the piastre.
+  const priceCol = (await db.query(
+    "SELECT data_type FROM information_schema.columns WHERE table_name='services' AND column_name='price'"
+  )).rows[0];
+  if (priceCol && priceCol.data_type !== 'numeric') {
+    await db.query('ALTER TABLE services ALTER COLUMN price TYPE numeric(10,2) USING round(price::numeric, 2)');
+  }
 }
 
 async function seed(db) {

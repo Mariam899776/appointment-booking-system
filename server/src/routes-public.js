@@ -1,3 +1,4 @@
+import { priceFromDb } from './money.js';
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { getSetting, one, all } from './db.js';
@@ -28,7 +29,8 @@ export function publicRoutes(db) {
   }));
 
   r.get('/services', h(async (req, res) => {
-    res.json(await all(db, 'SELECT id, name, duration_min, price FROM services WHERE active=1 ORDER BY sort, id'));
+    res.json((await all(db, 'SELECT id, name, duration_min, price FROM services WHERE active=1 ORDER BY sort, id'))
+      .map((s) => ({ ...s, price: priceFromDb(s.price) })));
   }));
 
   r.get('/staff', h(async (req, res) => {
@@ -136,7 +138,7 @@ export async function createBooking(db, { service_id, staff_id, date, time, name
       [code, service.id, staff.id, date, startMin, endMin, cleanName, cleanPhone, String(notes || '').slice(0, 500)]
     );
     await client.query('COMMIT');
-    return { code, date, time, service: service.name, staff: staff.name, price: service.price };
+    return { code, date, time, service: service.name, staff: staff.name, price: priceFromDb(service.price) };
   } catch (e) {
     await client.query('ROLLBACK');
     throw e;
@@ -170,7 +172,7 @@ async function publicView(db, b) {
   const staff = await one(db, 'SELECT name FROM staff WHERE id=$1', [b.staff_id]);
   return {
     code: b.code, date: b.date, time: toHHMM(b.start_min), status: b.status,
-    service: service?.name, price: service?.price, staff: staff?.name,
+    service: service?.name, price: service ? priceFromDb(service.price) : null, staff: staff?.name,
     customer_name: b.customer_name,
   };
 }

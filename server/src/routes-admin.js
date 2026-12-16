@@ -1,3 +1,4 @@
+import { toCents, fromCents, toDecimalString, priceFromDb } from './money.js';
 import { Router } from 'express';
 import { getSetting, one, all } from './db.js';
 import { verifyPassword, hashPassword, signToken, requireAdmin, rateLimit } from './auth.js';
@@ -38,15 +39,15 @@ export function adminRoutes(db) {
     const todayRows = (await all(db,
       `SELECT b.*, s.name AS service_name, s.price, st.name AS staff_name
        FROM bookings b JOIN services s ON s.id=b.service_id JOIN staff st ON st.id=b.staff_id
-       WHERE b.date=$1 ORDER BY b.start_min`, [today])).map(withTime);
+       WHERE b.date=$1 ORDER BY b.start_min`, [today])).map(withTime).map(withPrice);
     const byStatus = Object.fromEntries(
       (await all(db, 'SELECT status, COUNT(*)::int n FROM bookings GROUP BY status')).map((x) => [x.status, x.n])
     );
-    const last14 = await all(db,
+    const last14 = (await all(db,
       `SELECT date, COUNT(*)::int n,
-              SUM(CASE WHEN status!='cancelled' THEN (SELECT price FROM services WHERE id=service_id) ELSE 0 END)::int revenue
+              SUM(CASE WHEN status!='cancelled' THEN (SELECT price FROM services WHERE id=service_id) ELSE 0 END) revenue
        FROM bookings WHERE date >= to_char(current_date - interval '13 days', 'YYYY-MM-DD')
-       GROUP BY date ORDER BY date`);
+       GROUP BY date ORDER BY date`)).map((row) => ({ ...row, revenue: priceFromDb(row.revenue) }));
     const upcoming = (await one(db,
       "SELECT COUNT(*)::int n FROM bookings WHERE date>=$1 AND status IN ('pending','confirmed')", [today])).n;
     res.json({ today: todayRows, byStatus, last14, upcoming });
@@ -61,7 +62,7 @@ export function adminRoutes(db) {
     res.json((await all(db,
       `SELECT b.*, s.name AS service_name, s.price, st.name AS staff_name
        FROM bookings b JOIN services s ON s.id=b.service_id JOIN staff st ON st.id=b.staff_id
-       ${where} ORDER BY b.date DESC, b.start_min LIMIT 500`, params)).map(withTime));
+       ${where} ORDER BY b.date DESC, b.start_min LIMIT 500`, params)).map(withTime).map(withPrice));
   }));
 
   r.patch('/bookings/:id', h(async (req, res) => {
@@ -76,13 +77,13 @@ export function adminRoutes(db) {
 
   // --- Services CRUD ---
   r.get('/services', h(async (req, res) => {
-    res.json(await all(db, 'SELECT * FROM services ORDER BY sort, id'));
+    res.json((await all(db, 'SELECT * FROM services ORDER BY sort, id')).map(withPrice));
   }));
   r.post('/services', h(async (req, res) => {
     const v = validateService(req.body || {});
     if (v.error) return res.status(400).json({ error: v.error });
     const row = await one(db, 'INSERT INTO services (name, duration_min, price, sort) VALUES ($1,$2,$3,$4) RETURNING id',
-      [v.name, v.duration_min, v.price, v.sort]);
+      [v.name, v.duration_min, v.price_decimal, v.sort]);
     res.status(201).json({ id: row.id });
   }));
   r.put('/services/:id', h(async (req, res) => {
@@ -90,7 +91,7 @@ export function adminRoutes(db) {
     if (v.error) return res.status(400).json({ error: v.error });
     const active = req.body.active === undefined ? 1 : (req.body.active ? 1 : 0);
     const r2 = await db.query('UPDATE services SET name=$1, duration_min=$2, price=$3, sort=$4, active=$5 WHERE id=$6',
-      [v.name, v.duration_min, v.price, v.sort, active, Number(req.params.id)]);
+      [v.name, v.duration_min, v.price_decimal, v.sort, active, Number(req.params.id)]);
     if (!r2.rowCount) return res.status(404).json({ error: 'not_found' });
     res.json({ ok: true });
   }));
@@ -182,12 +183,19 @@ function withTime(b) {
   return { ...b, time: toHHMM(b.start_min), end_time: toHHMM(b.end_min) };
 }
 
+// numeric(10,2) comes back from Postgres as a string; the pages want the number.
+function withPrice(row) {
+  return row.price === undefined ? row : { ...row, price: priceFromDb(row.price) };
+}
+
 function validateService(b) {
   const name = String(b.name || '').trim();
   const duration = Number(b.duration_min);
-  const price = Number(b.price);
+  const priceCents = toCents(b.price);
   if (name.length < 2 || name.length > 80) return { error: 'bad_name' };
   if (!Number.isInteger(duration) || duration < 5 || duration > 480) return { error: 'bad_duration' };
-  if (!Number.isFinite(price) || price < 0) return { error: 'bad_price' };
-  return { name, duration_min: duration, price, sort: Number(b.sort) || 0 };
+  if (!Number.isFinite(priceCents) || priceCents < 0) return { error: 'bad_price' };
+  // Stored to the piastre: anything finer than that is rounded here, once, instead of
+  // being kept as a float and drifting through every total.
+  return { name, duration_min: duration, price: fromCents(priceCents), price_decimal: toDecimalString(priceCents), sort: Number(b.sort) || 0 };
 }
