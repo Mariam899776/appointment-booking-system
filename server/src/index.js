@@ -31,10 +31,20 @@ export async function createApp(dbUrl = process.env.DATABASE_URL) {
   app.use(express.static(dist));
   app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(path.join(dist, 'index.html')));
 
+  // An API path that does not exist answers in JSON, so a client never gets an HTML page.
+  app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
+
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
+    // A body that is not valid JSON is the caller's mistake, not a server fault.
+    if (err.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+      return res.status(400).json({ error: 'bad_json' });
+    }
+    if (err.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'too_large' });
+    }
     console.error(err);
-    res.status(500).json({ error: 'server_error' });
+    return res.status(500).json({ error: 'server_error' });
   });
   return app;
 }
