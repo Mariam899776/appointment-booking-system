@@ -37,10 +37,16 @@ export async function createApp(dbUrl = process.env.DATABASE_URL) {
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     // A body that is not valid JSON is the caller's mistake, not a server fault.
-    if (err.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    // On Vercel the platform reads the body itself, so a malformed body arrives as
+    // its own error (statusCode 400, "Invalid JSON") rather than body-parser's
+    // entity.parse.failed. Both mean the same thing to the caller.
+    const badJson = err.type === 'entity.parse.failed'
+      || err instanceof SyntaxError
+      || (err.statusCode === 400 && /invalid json/i.test(err.message || ''));
+    if (badJson) {
       return res.status(400).json({ error: 'bad_json' });
     }
-    if (err.type === 'entity.too.large') {
+    if (err.type === 'entity.too.large' || err.statusCode === 413) {
       return res.status(413).json({ error: 'too_large' });
     }
     console.error(err);
