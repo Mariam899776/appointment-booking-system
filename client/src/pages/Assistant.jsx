@@ -3,8 +3,8 @@ import { api } from '../api.js';
 
 const WELCOME = {
   role: 'assistant',
-  content: 'أهلا بيكي 👋 أنا مساعد الحجز. اكتبيلي اللي محتاجاه، مثلا «عايزة كشف بكرة بعد العصر».',
-  chips: ['كشف عام', 'تنظيف وتلميع الأسنان', 'حشو أسنان'],
+  content: 'Hi 👋 I am the booking assistant. Tell me what you need, for example "a checkup tomorrow afternoon".',
+  chips: ['General checkup', 'Cleaning and polishing', 'Dental filling'],
 };
 
 export default function Assistant() {
@@ -27,7 +27,7 @@ export default function Assistant() {
       const r = await api.assistant(next.filter((m) => m !== WELCOME));
       setMsgs((m) => [...m, { role: 'assistant', content: r.reply, chips: r.chips, booking: r.booking }]);
     } catch {
-      setMsgs((m) => [...m, { role: 'assistant', content: 'حصلت مشكلة في الاتصال. جربي تاني.' }]);
+      setMsgs((m) => [...m, { role: 'assistant', content: 'There was a connection problem. Please try again.' }]);
     } finally {
       setBusy(false);
     }
@@ -36,15 +36,15 @@ export default function Assistant() {
   return (
     <>
       {!open && (
-        <button className="ai-fab" onClick={() => setOpen(true)} aria-label="مساعد الحجز">
-          <span className="ai-spark">✦</span> مساعد الحجز
+        <button className="ai-fab" onClick={() => setOpen(true)} aria-label="Booking assistant">
+          <span className="ai-spark">✦</span> Booking assistant
         </button>
       )}
       {open && (
-        <div className="ai-panel" role="dialog" aria-label="مساعد الحجز">
+        <div className="ai-panel" role="dialog" aria-label="Booking assistant">
           <div className="ai-head">
-            <span><span className="ai-spark">✦</span> مساعد الحجز الذكي</span>
-            <button onClick={() => setOpen(false)} aria-label="إغلاق">×</button>
+            <span><span className="ai-spark">✦</span> Smart booking assistant</span>
+            <button onClick={() => setOpen(false)} aria-label="Close">×</button>
           </div>
           <div className="ai-body">
             {msgs.map((m, i) => (
@@ -67,8 +67,8 @@ export default function Assistant() {
             <div ref={end} />
           </div>
           <form className="ai-form" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="اكتبي رسالتك…" maxLength={400} />
-            <button className="btn primary" disabled={busy || !text.trim()}>إرسال</button>
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type your message…" maxLength={400} />
+            <button className="btn primary" disabled={busy || !text.trim()}>Send</button>
           </form>
         </div>
       )}

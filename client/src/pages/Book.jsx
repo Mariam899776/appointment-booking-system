@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 
-const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function fmtDate(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -21,7 +21,7 @@ export default function Book({ business }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api.services().then(setServices).catch(() => setError('تعذر تحميل الخدمات'));
+    api.services().then(setServices).catch(() => setError('Could not load the services'));
     api.staff().then(setStaff).catch(() => {});
   }, []);
 
@@ -56,7 +56,7 @@ export default function Book({ business }) {
       });
       setDone(r);
     } catch (err) {
-      setError(err.code === 'slot_taken' ? 'هذا الموعد اتحجز للتو، اختاري وقت تاني' : 'حصل خطأ، حاولي تاني');
+      setError(err.code === 'slot_taken' ? 'That time was just booked, please pick another one' : 'Something went wrong, please try again');
       if (service && member && date) api.slots(member.id, service.id, date).then((r) => setSlots(r.slots));
     } finally {
       setBusy(false);
@@ -64,48 +64,48 @@ export default function Book({ business }) {
   }
 
   if (done) {
-    const waText = encodeURIComponent(`حجز جديد: ${done.code} - ${done.service} يوم ${done.date} الساعة ${done.time}`);
+    const waText = encodeURIComponent(`New booking: ${done.code} - ${done.service} on ${done.date} at ${done.time}`);
     return (
       <div className="card success">
-        <h2>تم الحجز بنجاح ✅</h2>
+        <h2>Booking confirmed ✅</h2>
         <p className="code">{done.code}</p>
-        <p>احتفظي بكود الحجز ده، هتحتاجيه لو حبيتي تلغي أو تستعلمي.</p>
+        <p>Keep this booking code. You will need it to cancel or check your booking.</p>
         <table className="details">
           <tbody>
-            <tr><td>الخدمة</td><td>{done.service}</td></tr>
-            <tr><td>مع</td><td>{done.staff}</td></tr>
-            <tr><td>اليوم</td><td>{done.date}</td></tr>
-            <tr><td>الساعة</td><td>{done.time}</td></tr>
-            <tr><td>السعر</td><td>{done.price} ج.م</td></tr>
+            <tr><td>Service</td><td>{done.service}</td></tr>
+            <tr><td>With</td><td>{done.staff}</td></tr>
+            <tr><td>Date</td><td>{done.date}</td></tr>
+            <tr><td>Time</td><td>{done.time}</td></tr>
+            <tr><td>Price</td><td>{done.price} EGP</td></tr>
           </tbody>
         </table>
         {business?.whatsapp && (
           <a className="btn whatsapp" target="_blank" rel="noreferrer"
-             href={`https://wa.me/${business.whatsapp}?text=${waText}`}>إرسال الحجز على واتساب المكان</a>
+             href={`https://wa.me/${business.whatsapp}?text=${waText}`}>Send the booking to the venue on WhatsApp</a>
         )}
-        <a className="btn" href="#/">حجز موعد آخر</a>
+        <a className="btn" href="#/">Book another appointment</a>
       </div>
     );
   }
 
   return (
     <div className="card">
-      <h2>احجزي موعدك</h2>
+      <h2>Book your appointment</h2>
 
-      <h3>١. اختاري الخدمة</h3>
+      <h3>1. Choose a service</h3>
       <div className="grid">
         {services.map((s) => (
           <button key={s.id} className={`pick ${service?.id === s.id ? 'active' : ''}`}
                   onClick={() => { setService(s); setDate(null); setSlots(null); }}>
             <strong>{s.name}</strong>
-            <span>{s.duration_min} دقيقة · {s.price} ج.م</span>
+            <span>{s.duration_min} min · {s.price} EGP</span>
           </button>
         ))}
       </div>
 
       {service && (
         <>
-          <h3>٢. اختاري المختص</h3>
+          <h3>2. Choose a specialist</h3>
           <div className="grid">
             {staff.map((s) => (
               <button key={s.id} className={`pick ${member?.id === s.id ? 'active' : ''}`}
@@ -120,7 +120,7 @@ export default function Book({ business }) {
 
       {service && member && (
         <>
-          <h3>٣. اختاري اليوم</h3>
+          <h3>3. Choose a day</h3>
           <div className="dates">
             {dates.map((d) => {
               const ds = fmtDate(d);
@@ -137,9 +137,9 @@ export default function Book({ business }) {
 
       {service && member && date && (
         <>
-          <h3>٤. اختاري الساعة</h3>
-          {slots === null ? <p>جاري تحميل المواعيد…</p>
-            : slots.length === 0 ? <p>مفيش مواعيد فاضلة في اليوم ده، جربي يوم تاني.</p>
+          <h3>4. Choose a time</h3>
+          {slots === null ? <p>Loading available times…</p>
+            : slots.length === 0 ? <p>No free times on this day, please try another day.</p>
             : (
               <div className="slots">
                 {slots.map((t) => (
@@ -152,20 +152,20 @@ export default function Book({ business }) {
 
       {time && (
         <form onSubmit={submit}>
-          <h3>٥. بياناتك</h3>
-          <label>الاسم
+          <h3>5. Your details</h3>
+          <label>Name
             <input required minLength={2} value={form.name}
-                   onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="اسمك" />
+                   onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Your name" />
           </label>
-          <label>رقم الموبايل
+          <label>Mobile number
             <input required dir="ltr" value={form.phone}
                    onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="01xxxxxxxxx" />
           </label>
-          <label>ملاحظات (اختياري)
+          <label>Notes (optional)
             <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           </label>
           {error && <p className="error">{error}</p>}
-          <button className="btn primary" disabled={busy}>{busy ? 'جاري الحجز…' : 'تأكيد الحجز'}</button>
+          <button className="btn primary" disabled={busy}>{busy ? 'Booking…' : 'Confirm booking'}</button>
         </form>
       )}
     </div>

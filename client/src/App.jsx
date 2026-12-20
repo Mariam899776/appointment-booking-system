@@ -31,16 +31,16 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <a href="#/" className="brand">{business?.name || 'موعد'}</a>
+        <a href="#/" className="brand">{business?.name || 'Maw3id'}</a>
         <nav>
-          <a href="#/">حجز موعد</a>
-          <a href="#/manage">إدارة حجزي</a>
-          <a href="#/admin">الإدارة</a>
+          <a href="#/">Book</a>
+          <a href="#/manage">My booking</a>
+          <a href="#/admin">Admin</a>
         </nav>
       </header>
       <main>{page}</main>
       <Assistant />
-      <footer className="footer">{business?.phone ? `للتواصل: ${business.phone}` : ''}</footer>
+      <footer className="footer">{business?.phone ? `Contact: ${business.phone}` : ''}</footer>
     </div>
   );
 }

@@ -1,105 +1,106 @@
-# موعد (Maw3id) — نظام حجز مواعيد للعيادات والصالونات
+# Maw3id — appointment booking system for clinics and salons
 
-نظام حجز مواعيد كامل: العميل يحجز من صفحة واحدة من غير تسجيل، وصاحب المكان يدير كل حاجة من لوحة إدارة محمية بكلمة سر.
+A complete appointment booking system: customers book from a single page without signing up, and the business owner runs everything from a password-protected admin panel.
 
 Live: https://maw3id-five.vercel.app
 
 ![The live site](docs/screenshot.jpg)
 
-## التقنيات (Tech Stack)
+## Tech stack
 
-| الجزء | التقنية |
+| Layer | Technology |
 |---|---|
-| الواجهة | React 18 + Vite (عربي RTL بالكامل) |
-| الباك إند | Node.js + Express (REST API) |
-| قاعدة البيانات | PostgreSQL (Neon في الإنتاج) عبر مكتبة pg، مع معاملات Transactions |
-| الأمان | scrypt لتشفير كلمة السر، توكنات HMAC (زي JWT)، تحديد معدل الطلبات (Rate limiting)، ترويسات أمان |
-| الاختبارات | node:test — 13 اختبار (وحدة + تكامل API) |
+| Frontend | React 18 + Vite |
+| Backend | Node.js + Express (REST API) |
+| Database | PostgreSQL (Neon in production) through `pg`, with transactions |
+| Security | scrypt password hashing, HMAC session tokens (JWT-style), rate limiting, security headers |
+| Tests | node:test — 13 tests (unit + API integration) |
 
-## المميزات
+## Features
 
-- **حجز بدون حساب**: العميل يختار الخدمة ← المختص ← اليوم ← الساعة، ويدخل اسمه ورقمه، وياخد كود حجز (MW-XXXXXX).
-- **منع الحجز المزدوج**: إعادة فحص الميعاد داخل Transaction، فمستحيل شخصين ياخدوا نفس الميعاد حتى لو ضغطوا في نفس اللحظة.
-- **مواعيد ذكية**: تتولّد من ساعات عمل كل مختص ومدة الخدمة، وتستبعد المواعيد المحجوزة والأوقات اللي فاتت النهاردة وأيام الإجازات.
-- **إدارة الحجز للعميل**: استعلام وإلغاء بكود الحجز + رقم الموبايل.
-- **لوحة إدارة** (`#/admin`): مواعيد اليوم، كل المواعيد مع فلترة، تأكيد/إتمام/إلغاء/لم يحضر، إدارة الخدمات (الاسم/المدة/السعر)، إدارة الفريق وأيام وساعات عمل كل واحد، قفل أيام (إجازات)، إحصائيات آخر 14 يوم (عدد + إيراد)، إعدادات المكان (الاسم، التليفون، الواتساب، الفترة بين المواعيد، مدة فتح الحجز)، وتغيير كلمة السر.
-- **واتساب**: زر بعد الحجز يبعت تفاصيل الحجز لرقم واتساب المكان.
+- **Booking without an account**: the customer picks a service → a specialist → a day → a time, enters a name and phone number, and gets a booking code (MW-XXXXXX).
+- **No double booking**: the slot is re-checked inside a transaction, so two people cannot take the same time even if they click at the same moment.
+- **Smart availability**: times are generated from each specialist's working hours and the service duration, and exclude booked slots, times already past today, and days off.
+- **Customer self-service**: look up and cancel a booking with the booking code and mobile number.
+- **Admin panel** (`#/admin`): today's appointments, all bookings with a date filter, confirm/complete/cancel/no-show, service management (name/duration/price), team management with each person's working days and hours, closing days (holidays), last-14-day statistics (count and revenue), business settings (name, phone, WhatsApp, gap between appointments, booking window), and changing the password.
+- **WhatsApp**: a button after booking sends the booking details to the venue's WhatsApp number.
 
-## التشغيل
+## Running it
 
-يحتاج قاعدة Postgres — اضبطي `DATABASE_URL` الأول:
+It needs a Postgres database — set `DATABASE_URL` first:
 
 ```bash
 npm install
 export DATABASE_URL=postgresql://user:pass@host/db
-npm run build     # يبني واجهة React في dist/
-npm start         # يشغّل السيرفر على http://localhost:3000
+npm run build     # builds the React frontend into dist/
+npm start         # serves on http://localhost:3000
 ```
 
-الجداول والبيانات التجريبية بتتعمل تلقائياً أول تشغيل.
+Tables and demo data are created automatically on first run.
 
-الاختبارات (تحتاج قاعدة تجريبية منفصلة — الجداول بتتمسح فيها):
+Tests (they need a separate test database, because the tables are dropped):
 
 ```bash
 TEST_DATABASE_URL=postgresql://user:pass@host/testdb npm test
 ```
 
-## دخول الإدارة
+## Admin sign in
 
-- المستخدم: `admin`
-- كلمة السر بتتحدد من `ADMIN_PASSWORD` في الـ environment أول تشغيل. لو المتغير مش موجود
-  والـ database جديدة، لوحة الإدارة بتفضل مقفولة لحد ما تحطيه وتعيدي التشغيل.
-- بعد ما تدخلي، غيّريها من صفحة الإعدادات في لوحة الإدارة.
+- User: `admin`
+- The password comes from `ADMIN_PASSWORD` in the environment on first run. If the variable is missing
+  and the database is new, the admin panel stays closed until you set it and restart.
+- After signing in, change it from the Settings page in the admin panel.
 
-## متغيرات البيئة
+## Environment variables
 
-| متغير | الوظيفة | الافتراضي |
+| Variable | Purpose | Default |
 |---|---|---|
-| `PORT` | منفذ السيرفر | 3000 |
-| `DATABASE_URL` | رابط قاعدة Postgres (مطلوب) | — |
-| `APP_SECRET` | سر توقيع التوكنات (ثبّتيه في الإنتاج) | عشوائي عند كل تشغيل |
-| `BIZ_TZ` | توقيت المكان (لحساب "اليوم" والمواعيد الفائتة) | Africa/Cairo |
+| `PORT` | Server port | 3000 |
+| `DATABASE_URL` | Postgres connection string (required) | — |
+| `APP_SECRET` | Secret that signs session tokens (set it in production) | random on every run |
+| `BIZ_TZ` | Business timezone (for "today" and past slots) | Africa/Cairo |
 
-## النشر على Vercel + Neon
+## Deploying to Vercel + Neon
 
-المشروع جاهز للنشر: `api/index.js` هو السيرفرless function اللي بتخدم كل `/api/*`، و`vercel.json` بيبني الواجهة ويوجّه الطلبات. اربطي الريبو بمشروع Vercel واضبطي متغير `DATABASE_URL` (رابط Neon pooled) — البيانات بتفضل محفوظة في Postgres بين كل النشرات.
+The project is ready to deploy: `api/index.js` is the serverless function behind every `/api/*` route, and `vercel.json` builds the frontend and routes requests. Connect the repo to a Vercel project and set `DATABASE_URL` (the Neon pooled connection string). Data stays in Postgres across deploys.
 
-## هيكل المشروع
+## Project layout
 
 ```
 server/src/
-  index.js          نقطة الدخول: Express + تقديم الواجهة المبنية
-  db.js             إنشاء الجداول + بيانات تجريبية (Seed)
-  auth.js           scrypt + توكنات HMAC + Rate limiter
-  slots.js          منطق توليد المواعيد والتعارض (دوال نقية قابلة للاختبار)
-  routes-public.js  API العام: الخدمات، الفريق، المواعيد المتاحة، الحجز، الاستعلام، الإلغاء
-  routes-admin.js   API الإدارة: دخول، لوحة اليوم، إدارة الحجوزات والخدمات والفريق والإجازات والإعدادات
+  index.js          entry point: Express + serving the built frontend
+  db.js             table creation + demo data (seed)
+  auth.js           scrypt + HMAC tokens + rate limiter
+  slots.js          slot generation and conflict logic (pure, testable functions)
+  routes-public.js  public API: services, staff, available slots, booking, lookup, cancel
+  routes-admin.js   admin API: login, daily dashboard, bookings, services, staff, days off, settings
 client/src/
-  App.jsx           التوجيه (hash routing) + الهيكل العام
-  api.js            عميل fetch لكل الـ endpoints
-  pages/Book.jsx    خطوات الحجز الخمس
-  pages/Manage.jsx  استعلام وإلغاء العميل
-  pages/Admin.jsx   لوحة الإدارة (7 تبويبات)
+  App.jsx           hash routing + page shell
+  api.js            fetch client for every endpoint
+  pages/Book.jsx    the five booking steps
+  pages/Manage.jsx  customer lookup and cancellation
+  pages/Admin.jsx   admin panel (7 tabs)
 tests/
-  slots.test.js     اختبارات وحدة لمنطق المواعيد
-  api.test.js       اختبارات تكامل لكل مسارات الـ API
+  slots.test.js     unit tests for the slot logic
+  api.test.js       integration tests for every API route
 ```
 
-## نقاط تتكلمي عنها في المقابلات
+## Points worth discussing in an interview
 
-- **منع الحجز المزدوج**: الفحص والإدراج داخل Transaction واحدة في Postgres، فحتى مع طلبين متزامنين واحد بس اللي بينجح.
-- **كلمة السر لا تُخزن نصياً**: scrypt مع salt عشوائي لكل مستخدم، ومقارنة بـ timingSafeEqual ضد هجمات التوقيت.
-- **توكنات الجلسة**: توقيع HMAC-SHA256 بسرّ في السيرفر، مع تاريخ انتهاء، بدون مكتبات خارجية — نفس فكرة JWT.
-- **Rate limiting**: حماية تسجيل الدخول (10 محاولات/10 دقائق) وإنشاء الحجوزات (20/10 دقائق) لكل IP.
-- **فصل المنطق عن الإطار**: توليد المواعيد دوال نقية في `slots.js` مختبرة بدون سيرفر.
-- **التحقق مرتين**: في الواجهة (تجربة المستخدم) وفي الـ API (الأمان الحقيقي).
+- **No double booking**: the check and the insert happen in one Postgres transaction, so with two simultaneous requests only one succeeds.
+- **Passwords are never stored in plain text**: scrypt with a random per-user salt, compared with `timingSafeEqual` against timing attacks.
+- **Session tokens**: HMAC-SHA256 signed with a server-side secret, with an expiry, and no external libraries — the same idea as JWT.
+- **Rate limiting**: protection on sign-in (10 attempts per 10 minutes) and booking creation (20 per 10 minutes) per IP.
+- **Logic separated from the framework**: slot generation is pure functions in `slots.js`, tested without a server.
+- **Validation twice**: in the frontend (user experience) and in the API (the real security boundary).
 
 ## AI booking assistant
 
-A chat widget ("مساعد الحجز") on the public pages books appointments from Egyptian-Arabic text
-(e.g. «عايزة كشف بكرة بعد العصر»). It works in two modes through `POST /api/assistant`:
+A chat widget ("Booking assistant") on the public pages books appointments from plain text, in English
+or Egyptian Arabic (for example "a checkup tomorrow afternoon" or «عايزة كشف بكرة بعد العصر»).
+It works in two modes through `POST /api/assistant`:
 
-- Without a key: a built-in rule-based Arabic parser (no cost, no external calls).
+- Without a key: a built-in rule-based parser (no cost, no external calls).
 - With `GEMINI_API_KEY` set (free Google AI Studio key): Gemini function calling over the same
   slot and booking functions. Optional `GEMINI_MODEL` (default `gemini-2.5-flash`).
 

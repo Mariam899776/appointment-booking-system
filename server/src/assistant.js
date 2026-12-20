@@ -6,7 +6,9 @@ import { rateLimit } from './auth.js';
 
 // Booking assistant. Two engines behind one endpoint:
 //  1. Gemini (free tier) with function calling, used when GEMINI_API_KEY is set.
-//  2. A rule-based Arabic parser, used otherwise (and as a fallback if the LLM call fails).
+//  2. A rule-based parser, used otherwise (and as a fallback if the LLM call fails).
+// The rules understand English and Egyptian Arabic, so Arabic-speaking customers
+// can still type naturally even though the interface is English.
 // Both only act through the same slot/booking functions the website uses,
 // so the assistant can never double-book or break a rule.
 
@@ -44,7 +46,7 @@ async function loadContext(db) {
   const services = await all(db, 'SELECT id, name, duration_min, price FROM services WHERE active=1 ORDER BY id');
   const staff = await all(db, 'SELECT id, name FROM staff WHERE active=1 ORDER BY id');
   const windowDays = Number(await getSetting(db, 'booking_window_days', '14'));
-  const bizName = await getSetting(db, 'business_name', 'العيادة');
+  const bizName = await getSetting(db, 'business_name', 'the clinic');
   const today = todayStr(localNow());
   return { services, staff, windowDays, bizName, today, maxDate: addDays(today, windowDays) };
 }
@@ -95,12 +97,12 @@ const TOOLS = [{
 async function runGemini(db, ctx, messages) {
   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
   const todayName = WEEKDAY_NAMES[weekdayOf(ctx.today)];
-  const system = `أنت مساعد حجز مواعيد لـ"${ctx.bizName}". اتكلم بالعربي المصري بأسلوب ودود ومختصر.
-اليوم ${todayName} ${ctx.today} (بتوقيت القاهرة). الحجز متاح لحد ${ctx.maxDate} فقط.
-الخدمات: ${JSON.stringify(ctx.services)}
-المختصين: ${JSON.stringify(ctx.staff)}
-القواعد: استخدم get_free_slots قبل ما تقترح أي ميعاد ولا تخترع مواعيد. اسأل عن اللي ناقص (الخدمة، اليوم، الوقت، الاسم، رقم الموبايل) واحدة واحدة.
-لما العميل يأكد كل البيانات استخدم create_booking، وبعدها اذكر كود الحجز. ماتحجزش من غير اسم ورقم موبايل. ماتجاوبش في أي موضوع خارج الحجز والخدمات والأسعار.`;
+  const system = `You are the appointment booking assistant for "${ctx.bizName}". Reply in clear, friendly English and keep it short. If the customer writes in Egyptian Arabic, you may answer in English but understand them fully.
+Today is ${todayName} ${ctx.today} (Cairo time). Bookings are open until ${ctx.maxDate} only.
+Services: ${JSON.stringify(ctx.services)}
+Staff: ${JSON.stringify(ctx.staff)}
+Rules: use get_free_slots before you suggest any time and never invent availability. Ask for whatever is missing (service, day, time, name, mobile number) one thing at a time.
+When the customer confirms everything, use create_booking and then state the booking code. Never book without a name and a mobile number. Do not answer anything outside booking, services and prices.`;
 
   const contents = messages.map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] }));
   let booking = null;
@@ -152,6 +154,8 @@ async function runGemini(db, ctx, messages) {
 
 // ---------------------------------------------------------------- Rules (no key needed)
 
+// Folds Arabic spelling variants and lowercases, so one keyword list covers
+// "بكره" / "بكرة" / "غدا" and English is matched case-insensitively.
 function norm(s) {
   return String(s)
     .replace(/[\u064B-\u0652\u0640]/g, '')
@@ -160,11 +164,14 @@ function norm(s) {
     .toLowerCase();
 }
 
+// Keywords per service, in English and Egyptian Arabic. The `match` side is
+// checked against the service name in the database.
 const SERVICE_HINTS = [
-  { re: /تنظيف|تلميع|جير/, match: /تنظيف|تلميع/ },
-  { re: /حشو|تسوس|عصب/, match: /حشو/ },
-  { re: /تقويم|متابعه/, match: /تقويم|متابعه/ },
-  { re: /كشف|استشار/, match: /كشف/ },
+  { re: /تنظيف|تلميع|جير|clean|polish|scaling/, match: /clean|polish|تنظيف|تلميع/ },
+  { re: /حشو|تسوس|عصب|filling|cavity|root canal/, match: /filling|حشو/ },
+  { re: /تقويم|متابعه|brace|ortho|aligner/, match: /ortho|تقويم|متابعه/ },
+  { re: /كشف|استشار|checkup|check-up|consult|exam/, match: /checkup|check-up|كشف/ },
+  { re: /تبييض|whiten|bleach/, match: /whiten|تبييض/ },
 ];
 
 function pickService(ctx, text) {
@@ -178,7 +185,11 @@ function pickService(ctx, text) {
   return ctx.services.find((s) => norm(s.name).split(/\s+/).some((w) => w.length > 3 && t.includes(w))) || null;
 }
 
-const WD_RES = [/احد/, /اثنين|اتنين/, /ثلاثاء|تلات/, /اربعاء|اربع/, /خميس/, /جمعه/, /سبت/];
+// Weekday keywords, Sunday first, English and Arabic.
+const WD_RES = [
+  /sunday|sun\b|احد/, /monday|mon\b|اثنين|اتنين/, /tuesday|tue|ثلاثاء|تلات/,
+  /wednesday|wed|اربعاء|اربع/, /thursday|thu|خميس/, /friday|fri|جمعه/, /saturday|sat|سبت/,
+];
 
 function pickDate(ctx, text) {
   const t = norm(text);
@@ -186,9 +197,9 @@ function pickDate(ctx, text) {
   if (iso) return iso[0];
   const dm = t.match(/\b(\d{1,2})\s*[/-]\s*(\d{1,2})\b/);
   if (dm) return `${ctx.today.slice(0, 4)}-${dm[2].padStart(2, '0')}-${dm[1].padStart(2, '0')}`;
-  if (/بعد (بكره|بكرا|غد)/.test(t)) return addDays(ctx.today, 2);
-  if (/بكره|بكرا|غدا/.test(t)) return addDays(ctx.today, 1);
-  if (/النهارده|النهاردا|اليوم|انهارده/.test(t)) return ctx.today;
+  if (/day after tomorrow|بعد (بكره|بكرا|غد)/.test(t)) return addDays(ctx.today, 2);
+  if (/tomorrow|بكره|بكرا|غدا/.test(t)) return addDays(ctx.today, 1);
+  if (/today|tonight|النهارده|النهاردا|اليوم|انهارده/.test(t)) return ctx.today;
   for (let i = 0; i < 7; i++) {
     if (WD_RES[i].test(t)) return addDays(ctx.today, ((i - weekdayOf(ctx.today)) + 7) % 7 || 7);
   }
@@ -210,12 +221,21 @@ function pickTime(text) {
     const hh = Number(colon[1]);
     return { exact: `${String(hh <= 12 ? to24(hh) : hh).padStart(2, '0')}:${colon[2]}`, range: null };
   }
-  const hr = t.match(/(?:الساعه|ساعه)\s*(\d{1,2})(?!\d)/) || t.match(/\b(\d{1,2})\s*(?:ص|م|صباحا|مساء|العصر|المغرب)(\s|$)/);
+  const en = t.match(/\b(\d{1,2})\s*(am|pm)\b/);
+  if (en && Number(en[1]) <= 12) {
+    let hh = Number(en[1]) % 12;
+    if (en[2] === 'pm') hh += 12;
+    return { exact: `${String(hh).padStart(2, '0')}:00`, range: null };
+  }
+  const hr = t.match(/(?:الساعه|ساعه)\s*(\d{1,2})(?!\d)/) || t.match(/\b(\d{1,2})\s*(?:ص|م|صباحا|مساء|العصر|المغرب)(\s|$)/) || t.match(/\bat\s+(\d{1,2})(?!\d)/);
   if (hr && Number(hr[1]) <= 12) return { exact: `${String(to24(Number(hr[1]))).padStart(2, '0')}:00`, range: null };
-  if (/بعد العصر|العصر/.test(t)) return { exact: null, range: [15 * 60, 18 * 60] };
-  if (/المغرب|بليل|الليل|مساء/.test(t)) return { exact: null, range: [17 * 60, 22 * 60] };
-  if (/الظهر|ظهر/.test(t)) return { exact: null, range: [12 * 60, 15 * 60] };
-  if (/الصبح|صباح/.test(t)) return { exact: null, range: [0, 12 * 60] };
+  const ranges = [
+    [/بعد العصر|العصر|afternoon/, [15 * 60, 18 * 60]],
+    [/المغرب|بليل|الليل|مساء|evening|tonight/, [17 * 60, 22 * 60]],
+    [/الظهر|ظهر|noon|midday/, [12 * 60, 15 * 60]],
+    [/الصبح|صباح|morning/, [0, 12 * 60]],
+  ];
+  for (const [re, range] of ranges) if (re.test(t)) return { exact: null, range };
   return null;
 }
 
@@ -228,7 +248,7 @@ function pickPhone(text) {
 
 function fmtTime(hhmm) {
   const hh = Number(hhmm.slice(0, 2));
-  return `${hh % 12 === 0 ? 12 : hh % 12}:${hhmm.slice(3)} ${hh >= 12 ? 'م' : 'ص'}`;
+  return `${hh % 12 === 0 ? 12 : hh % 12}:${hhmm.slice(3)} ${hh >= 12 ? 'PM' : 'AM'}`;
 }
 
 const fmtDay = (date) => `${WEEKDAY_NAMES[weekdayOf(date)]} ${date}`;
@@ -245,32 +265,32 @@ async function runRules(db, ctx, messages) {
   const time = newest(pickTime);
   const phone = newest(pickPhone);
   let name = newest((t) => {
-    const m = t.match(/(?:اسمي|اسمى|الاسم)\s*[:\-]?\s*([^\d\n,،.؟?]{2,40})/);
+    const m = t.match(/(?:my name is|name is|name\s*[:\-]|اسمي|اسمى|الاسم)\s*([^\d\n,،.؟?]{2,40})/);
     return m ? m[1].trim() : null;
   });
-  if (!name && /اسم/.test(assistantAsked) && !/\d/.test(last) && last.trim().split(/\s+/).length <= 4) {
+  if (!name && /name/i.test(assistantAsked) && !/\d/.test(last) && last.trim().split(/\s+/).length <= 4) {
     name = last.trim();
   }
 
   if (!service && !date && !time) {
     return {
-      reply: `أهلا بيكي في ${ctx.bizName} 👋 أنا مساعد الحجز. اكتبيلي اللي محتاجاه، مثلا «عايزة كشف بكرة بعد العصر»، أو اختاري خدمة:`,
+      reply: `Welcome to ${ctx.bizName} 👋 I am the booking assistant. Tell me what you need, for example "a checkup tomorrow afternoon", or pick a service:`,
       chips: ctx.services.map((s) => s.name),
     };
   }
   if (!service) {
-    return { reply: 'تحبي تحجزي أنهي خدمة؟', chips: ctx.services.map((s) => s.name) };
+    return { reply: 'Which service would you like to book?', chips: ctx.services.map((s) => s.name) };
   }
   if (!date) {
-    return { reply: `تمام، ${service.name}. تحبي أنهي يوم؟`, chips: ['النهارده', 'بكرة', 'بعد بكرة'] };
+    return { reply: `Great, ${service.name}. Which day works for you?`, chips: ['Today', 'Tomorrow', 'Day after tomorrow'] };
   }
   if (date < ctx.today || date > ctx.maxDate) {
-    return { reply: `الحجز متاح من النهارده لحد ${fmtDay(ctx.maxDate)}. ممكن تختاري يوم تاني؟`, chips: ['بكرة', 'بعد بكرة'] };
+    return { reply: `Bookings are open from today until ${fmtDay(ctx.maxDate)}. Would you like another day?`, chips: ['Tomorrow', 'Day after tomorrow'] };
   }
 
   const free = await freeSlots(db, ctx, service.id, date);
   if (free.blocked || !free.options.length) {
-    return { reply: `للأسف مفيش مواعيد فاضية يوم ${fmtDay(date)}. جربي يوم تاني؟`, chips: ['بكرة', 'بعد بكرة'] };
+    return { reply: `Sorry, there are no free times on ${fmtDay(date)}. Try another day?`, chips: ['Tomorrow', 'Day after tomorrow'] };
   }
 
   const flat = free.options.flatMap((o) => o.slots.map((s) => ({ staff_id: o.staff_id, staff_name: o.staff_name, time: s })));
@@ -279,22 +299,22 @@ async function runRules(db, ctx, messages) {
   const chosen = time?.exact ? flat.find((f) => f.time === time.exact) : null;
   if (!chosen) {
     let pool = uniqueTimes;
-    let lead = `المواعيد الفاضية يوم ${fmtDay(date)}:`;
-    if (time?.exact) lead = `الساعة ${fmtTime(time.exact)} مش متاحة يوم ${fmtDay(date)}. أقرب مواعيد:`;
+    let lead = `Free times on ${fmtDay(date)}:`;
+    if (time?.exact) lead = `There is no ${fmtTime(time.exact)} slot on ${fmtDay(date)}. Closest times:`;
     else if (time?.range) {
       const inRange = uniqueTimes.filter((t) => toMin(t) >= time.range[0] && toMin(t) < time.range[1]);
       if (inRange.length) pool = inRange;
-      else lead = `مفيش مواعيد في الوقت ده يوم ${fmtDay(date)}. المتاح:`;
+      else lead = `No free times in that part of the day on ${fmtDay(date)}. Available:`;
     }
-    return { reply: `${lead}\nاختاري الساعة اللي تناسبك:`, chips: pool.slice(0, 6).map(fmtTime) };
+    return { reply: `${lead}\nPick a time:`, chips: pool.slice(0, 6).map(fmtTime) };
   }
 
   const missing = [];
-  if (!name) missing.push('اسمك');
-  if (!phone) missing.push('رقم موبايلك');
+  if (!name) missing.push('your name');
+  if (!phone) missing.push('your mobile number');
   if (missing.length) {
     return {
-      reply: `تمام: ${service.name}، ${fmtDay(date)} الساعة ${fmtTime(chosen.time)} مع ${chosen.staff_name}.\nمحتاجة ${missing.join(' و')} عشان أأكد الحجز.${!name ? '\nاكتبي «اسمي ...»' : ''}`,
+      reply: `Got it: ${service.name}, ${fmtDay(date)} at ${fmtTime(chosen.time)} with ${chosen.staff_name}.\nI still need ${missing.join(' and ')} to confirm the booking.${!name ? '\nType "my name is ..."' : ''}`,
     };
   }
 
@@ -303,13 +323,13 @@ async function runRules(db, ctx, messages) {
       service_id: service.id, staff_id: chosen.staff_id, date, time: chosen.time, name, phone,
     });
     return {
-      reply: `تم الحجز ✅ كود الحجز: ${booking.code}\n${booking.service} مع ${booking.staff}، ${fmtDay(date)} الساعة ${fmtTime(chosen.time)}.\nاحتفظي بالكود عشان تقدري تلغي أو تستعلمي من «إدارة حجزي».`,
+      reply: `Booked ✅ Booking code: ${booking.code}\n${booking.service} with ${booking.staff}, ${fmtDay(date)} at ${fmtTime(chosen.time)}.\nKeep the code so you can cancel or check the booking from "My booking".`,
       booking,
     };
   } catch (e) {
-    if (e.code === 'slot_taken') return { reply: 'الميعاد ده اتحجز لسه حالا. اختاري ساعة تانية:', chips: uniqueTimes.slice(0, 6).map(fmtTime) };
-    if (e.code === 'bad_phone') return { reply: 'رقم الموبايل شكله مش مظبوط. ممكن تكتبيه تاني (أرقام بس)؟' };
-    if (e.code === 'bad_name') return { reply: 'ممكن تكتبي اسمك بالكامل؟ «اسمي ...»' };
-    return { reply: 'حصلت مشكلة وأنا بحجز. جربي من صفحة الحجز العادية.' };
+    if (e.code === 'slot_taken') return { reply: 'That time was just taken. Pick another one:', chips: uniqueTimes.slice(0, 6).map(fmtTime) };
+    if (e.code === 'bad_phone') return { reply: 'That mobile number does not look right. Could you type it again (digits only)?' };
+    if (e.code === 'bad_name') return { reply: 'Could you type your full name? "my name is ..."' };
+    return { reply: 'Something went wrong while booking. Please use the booking page instead.' };
   }
 }

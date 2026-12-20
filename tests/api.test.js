@@ -65,7 +65,7 @@ test('full booking flow: book, double-book rejected, lookup, cancel', async () =
   const date = nextSunday();
   const slots = (await call(`/api/slots?staff_id=${staff[0].id}&service_id=${services[0].id}&date=${date}`)).data.slots;
 
-  const payload = { service_id: services[0].id, staff_id: staff[0].id, date, time: slots[0], name: 'منى أحمد', phone: '01012345678' };
+  const payload = { service_id: services[0].id, staff_id: staff[0].id, date, time: slots[0], name: 'Mona Ahmed', phone: '01012345678' };
   const booked = await call('/api/bookings', { method: 'POST', body: payload });
   assert.equal(booked.status, 201);
   assert.match(booked.data.code, /^MW-[0-9A-F]{6}$/);
@@ -93,7 +93,7 @@ test('full booking flow: book, double-book rejected, lookup, cancel', async () =
 test('validation: bad phone and bad date rejected', async () => {
   const services = (await call('/api/services')).data;
   const staff = (await call('/api/staff')).data;
-  const bad = await call('/api/bookings', { method: 'POST', body: { service_id: services[0].id, staff_id: staff[0].id, date: nextSunday(), time: '10:00', name: 'منى', phone: 'abc' } });
+  const bad = await call('/api/bookings', { method: 'POST', body: { service_id: services[0].id, staff_id: staff[0].id, date: nextSunday(), time: '10:00', name: 'Mona', phone: 'abc' } });
   assert.equal(bad.status, 400);
   const badDate = await call(`/api/slots?staff_id=${staff[0].id}&service_id=${services[0].id}&date=12-12-2026`);
   assert.equal(badDate.status, 400);
@@ -118,14 +118,14 @@ test('admin: auth required, login works, status change works', async () => {
   const staff = (await call('/api/staff')).data;
   const date = nextSunday();
   const slots = (await call(`/api/slots?staff_id=${staff[1].id}&service_id=${services[1].id}&date=${date}`)).data.slots;
-  const booked = await call('/api/bookings', { method: 'POST', body: { service_id: services[1].id, staff_id: staff[1].id, date, time: slots[0], name: 'سارة', phone: '01099998888' } });
+  const booked = await call('/api/bookings', { method: 'POST', body: { service_id: services[1].id, staff_id: staff[1].id, date, time: slots[0], name: 'Sara', phone: '01099998888' } });
   const list = await call(`/api/admin/bookings?date=${date}`, { token });
   const row = list.data.find((b) => b.code === booked.data.code);
   const patch = await call(`/api/admin/bookings/${row.id}`, { method: 'PATCH', body: { status: 'confirmed' }, token });
   assert.equal(patch.status, 200);
 
   // service CRUD
-  const created = await call('/api/admin/services', { method: 'POST', body: { name: 'تبييض', duration_min: 60, price: 800 }, token });
+  const created = await call('/api/admin/services', { method: 'POST', body: { name: 'Whitening', duration_min: 60, price: 800 }, token });
   assert.equal(created.status, 201);
 });
 

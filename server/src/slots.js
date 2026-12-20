@@ -1,7 +1,7 @@
 // Slot generation and overlap logic. Pure functions + thin DB helpers,
 // so the core rules are unit-testable without a server.
 
-export const WEEKDAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+export const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export function toMin(hhmm) {
   // "09:30" becomes 570. Everything inside the app works in minutes, so adding a

@@ -76,7 +76,7 @@ async function migrate(db) {
 async function seed(db) {
   const has = (await db.query('SELECT COUNT(*) AS n FROM services')).rows[0].n;
   const set = (k, v) => db.query('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING', [k, v]);
-  await set('business_name', 'عيادة النور لطب الأسنان');
+  await set('business_name', 'Nour Dental Clinic');
   await set('business_phone', '01000000000');
   await set('whatsapp', '201000000000');
   await set('slot_step_min', '30');
@@ -97,14 +97,14 @@ async function seed(db) {
   if (Number(has) > 0) return;
 
   const svc = (n, d, p, s) => db.query('INSERT INTO services (name, duration_min, price, sort) VALUES ($1,$2,$3,$4)', [n, d, p, s]);
-  await svc('كشف عام', 30, 200, 1);
-  await svc('تنظيف وتلميع الأسنان', 45, 350, 2);
-  await svc('حشو أسنان', 60, 500, 3);
-  await svc('متابعة تقويم', 30, 250, 4);
+  await svc('General checkup', 30, 200, 1);
+  await svc('Teeth cleaning and polishing', 45, 350, 2);
+  await svc('Dental filling', 60, 500, 3);
+  await svc('Orthodontic follow-up', 30, 250, 4);
 
-  const st = await db.query("INSERT INTO staff (name, title) VALUES ($1,$2) RETURNING id", ['د. أحمد محمود', 'طبيب أسنان']);
+  const st = await db.query("INSERT INTO staff (name, title) VALUES ($1,$2) RETURNING id", ['Dr. Ahmed Mahmoud', 'Dentist']);
   const d1 = st.rows[0].id;
-  const d2 = (await db.query("INSERT INTO staff (name, title) VALUES ($1,$2) RETURNING id", ['د. سارة علي', 'أخصائية تقويم'])).rows[0].id;
+  const d2 = (await db.query("INSERT INTO staff (name, title) VALUES ($1,$2) RETURNING id", ['Dr. Sara Ali', 'Orthodontist'])).rows[0].id;
 
   // Sunday(0) to Thursday(4), 10:00-21:00. Friday/Saturday off.
   for (const sid of [d1, d2]) {

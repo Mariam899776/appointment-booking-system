@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 
-const STATUS_AR = { pending: 'انتظار', confirmed: 'مؤكد', completed: 'تمت', cancelled: 'ملغي', no_show: 'لم يحضر' };
-const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const STATUS_EN = { pending: 'Pending', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show' };
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const TABS = [
-  ['dash', 'لوحة التحكم'], ['bookings', 'كل المواعيد'], ['services', 'الخدمات'], ['staff', 'الفريق'],
-  ['days', 'الإجازات'], ['settings', 'الإعدادات'],
+  ['dash', 'Dashboard'], ['bookings', 'All bookings'], ['services', 'Services'], ['staff', 'Team'],
+  ['days', 'Days off'], ['settings', 'Settings'],
 ];
 
 export default function Admin() {
@@ -28,15 +28,15 @@ export default function Admin() {
   return (
     <div className="admin">
       <aside className="side">
-        <div className="side-brand">موعد<small>لوحة الإدارة</small></div>
+        <div className="side-brand">Maw3id<small>Admin panel</small></div>
         <nav>
           {TABS.map(([k, label]) => (
             <button key={k} className={tab === k ? 'active' : ''} onClick={() => { setTab(k); setError(''); }}>{label}</button>
           ))}
         </nav>
         <div className="side-foot">
-          <a href="#/">فتح الموقع</a>
-          <button onClick={logout}>تسجيل الخروج</button>
+          <a href="#/">Open the site</a>
+          <button onClick={logout}>Sign out</button>
         </div>
       </aside>
       <section className="panel">
@@ -64,21 +64,21 @@ function Login({ onLogin }) {
       const r = await api.login(username, password);
       onLogin(r.token);
     } catch {
-      setError('بيانات الدخول غير صحيحة');
+      setError('Wrong username or password');
     }
   }
   return (
     <div className="card login">
-      <h2>دخول الإدارة</h2>
+      <h2>Admin sign in</h2>
       <form onSubmit={submit}>
-        <label>اسم المستخدم
+        <label>Username
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
         </label>
-        <label>كلمة السر
+        <label>Password
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
         </label>
         {error && <p className="error">{error}</p>}
-        <button className="btn primary">دخول</button>
+        <button className="btn primary">Sign in</button>
       </form>
     </div>
   );
@@ -91,14 +91,14 @@ function BookingRow({ b, onStatus }) {
       <td>{b.customer_name}<br /><small dir="ltr">{b.customer_phone}</small></td>
       <td>{b.service_name}</td>
       <td>{b.staff_name}</td>
-      <td><span className={`badge ${b.status}`}>{STATUS_AR[b.status]}</span></td>
+      <td><span className={`badge ${b.status}`}>{STATUS_EN[b.status]}</span></td>
       <td className="actions">
-        {b.status === 'pending' && <button onClick={() => onStatus(b.id, 'confirmed')}>تأكيد</button>}
+        {b.status === 'pending' && <button onClick={() => onStatus(b.id, 'confirmed')}>Confirm</button>}
         {['pending', 'confirmed'].includes(b.status) && (
           <>
-            <button onClick={() => onStatus(b.id, 'completed')}>تمت</button>
-            <button onClick={() => onStatus(b.id, 'no_show')}>لم يحضر</button>
-            <button className="danger" onClick={() => onStatus(b.id, 'cancelled')}>إلغاء</button>
+            <button onClick={() => onStatus(b.id, 'completed')}>Completed</button>
+            <button onClick={() => onStatus(b.id, 'no_show')}>No-show</button>
+            <button className="danger" onClick={() => onStatus(b.id, 'cancelled')}>Cancel</button>
           </>
         )}
       </td>
@@ -110,17 +110,17 @@ function Dashboard({ token, onError }) {
   const [data, setData] = useState(null);
   const load = () => api.summary(token).then(setData).catch((e) => onError(e.message));
   useEffect(() => { load(); }, []);
-  if (!data) return <p className="muted">جاري التحميل…</p>;
+  if (!data) return <p className="muted">Loading…</p>;
 
   const total = Object.values(data.byStatus).reduce((a, b) => a + b, 0);
   const cancelled = data.byStatus.cancelled || 0;
   const revenue = data.last14.reduce((a, d) => a + (d.revenue || 0), 0);
   const max = Math.max(1, ...data.last14.map((d) => d.n));
   const stats = [
-    ['مواعيد اليوم', data.today.length, ''],
-    ['حجوزات قادمة', data.upcoming, ''],
-    ['إيراد آخر ١٤ يوم', Math.round(revenue).toLocaleString('en-US'), 'ج.م'],
-    ['نسبة الإلغاء', total ? `${Math.round((cancelled / total) * 100)}%` : '0%', `من ${total} حجز`],
+    ['Appointments today', data.today.length, ''],
+    ['Upcoming bookings', data.upcoming, ''],
+    ['Revenue, last 14 days', Math.round(revenue).toLocaleString('en-US'), 'EGP'],
+    ['Cancellation rate', total ? `${Math.round((cancelled / total) * 100)}%` : '0%', `of ${total} bookings`],
   ];
   const statusOrder = ['pending', 'confirmed', 'completed', 'no_show', 'cancelled'];
 
@@ -138,11 +138,11 @@ function Dashboard({ token, onError }) {
 
       <div className="dash-row">
         <div className="box">
-          <h3>الحجوزات آخر ١٤ يوم</h3>
-          {data.last14.length === 0 ? <p className="muted">لسه مفيش حجوزات</p> : (
+          <h3>Bookings, last 14 days</h3>
+          {data.last14.length === 0 ? <p className="muted">No bookings yet</p> : (
             <div className="chart">
               {data.last14.map((d) => (
-                <div key={d.date} className="col" title={`${d.date}: ${d.n} حجز، ${Math.round(d.revenue || 0)} ج.م`}>
+                <div key={d.date} className="col" title={`${d.date}: ${d.n} bookings, ${Math.round(d.revenue || 0)} EGP`}>
                   <span className="col-n">{d.n}</span>
                   <div className="col-bar" style={{ height: `${Math.max(6, (d.n / max) * 100)}%` }} />
                   <span className="col-d">{d.date.slice(8)}</span>
@@ -152,11 +152,11 @@ function Dashboard({ token, onError }) {
           )}
         </div>
         <div className="box">
-          <h3>حسب الحالة</h3>
+          <h3>By status</h3>
           <ul className="status-list">
             {statusOrder.map((k) => (
               <li key={k}>
-                <span className={`badge ${k}`}>{STATUS_AR[k]}</span>
+                <span className={`badge ${k}`}>{STATUS_EN[k]}</span>
                 <strong>{data.byStatus[k] || 0}</strong>
               </li>
             ))}
@@ -165,15 +165,15 @@ function Dashboard({ token, onError }) {
       </div>
 
       <div className="box">
-        <h3>مواعيد اليوم</h3>
+        <h3>Today's appointments</h3>
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>الساعة</th><th>العميل</th><th>الخدمة</th><th>المختص</th><th>الحالة</th><th>إجراء</th></tr></thead>
+            <thead><tr><th>Time</th><th>Customer</th><th>Service</th><th>Specialist</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
               {data.today.map((b) => (
                 <BookingRow key={b.id} b={b} onStatus={async (id, status) => { await api.setStatus(token, id, status); load(); }} />
               ))}
-              {data.today.length === 0 && <tr><td colSpan={6} className="muted">مفيش مواعيد النهاردة</td></tr>}
+              {data.today.length === 0 && <tr><td colSpan={6} className="muted">No appointments today</td></tr>}
             </tbody>
           </table>
         </div>
@@ -189,22 +189,22 @@ function Bookings({ token, onError }) {
   useEffect(() => { load(''); }, []);
   return (
     <>
-      <label>تصفية بتاريخ
+      <label>Filter by date
         <input type="date" value={date} onChange={(e) => { setDate(e.target.value); load(e.target.value); }} />
       </label>
       <table className="table">
-        <thead><tr><th>التاريخ</th><th>الساعة</th><th>العميل</th><th>الخدمة</th><th>الحالة</th><th></th></tr></thead>
+        <thead><tr><th>Date</th><th>Time</th><th>Customer</th><th>Service</th><th>Status</th><th></th></tr></thead>
         <tbody>
           {rows.map((b) => (
             <tr key={b.id}>
               <td>{b.date}</td><td>{b.time}</td>
               <td>{b.customer_name}<br /><small dir="ltr">{b.customer_phone}</small></td>
               <td>{b.service_name}<br /><small>{b.staff_name}</small></td>
-              <td><span className={`badge ${b.status}`}>{STATUS_AR[b.status]}</span></td>
+              <td><span className={`badge ${b.status}`}>{STATUS_EN[b.status]}</span></td>
               <td className="actions">
-                {b.status === 'pending' && <button onClick={async () => { await api.setStatus(token, b.id, 'confirmed'); load(date); }}>تأكيد</button>}
+                {b.status === 'pending' && <button onClick={async () => { await api.setStatus(token, b.id, 'confirmed'); load(date); }}>Confirm</button>}
                 {['pending', 'confirmed'].includes(b.status) && (
-                  <button className="danger" onClick={async () => { await api.setStatus(token, b.id, 'cancelled'); load(date); }}>إلغاء</button>
+                  <button className="danger" onClick={async () => { await api.setStatus(token, b.id, 'cancelled'); load(date); }}>Cancel</button>
                 )}
               </td>
             </tr>
@@ -224,20 +224,20 @@ function Services({ token, onError }) {
 
   async function save(s) {
     try { await api.saveService(token, s); setDraft(blank); load(); }
-    catch (e) { onError('تأكدي من البيانات'); }
+    catch (e) { onError('Please check the details'); }
   }
 
   return (
     <>
-      <h3>إضافة خدمة</h3>
+      <h3>Add a service</h3>
       <div className="inline-form">
-        <input placeholder="اسم الخدمة" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+        <input placeholder="Service name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
         <input type="number" min="5" step="5" value={draft.duration_min} onChange={(e) => setDraft({ ...draft, duration_min: Number(e.target.value) })} />
         <input type="number" min="0" value={draft.price} onChange={(e) => setDraft({ ...draft, price: Number(e.target.value) })} />
-        <button className="btn primary" onClick={() => save(draft)}>إضافة</button>
+        <button className="btn primary" onClick={() => save(draft)}>Add</button>
       </div>
       <table className="table">
-        <thead><tr><th>الخدمة</th><th>المدة (دقيقة)</th><th>السعر</th><th>ظاهرة</th><th></th></tr></thead>
+        <thead><tr><th>Service</th><th>Duration (min)</th><th>Price</th><th>Visible</th><th></th></tr></thead>
         <tbody>
           {rows.map((s) => (
             <tr key={s.id}>
@@ -245,7 +245,7 @@ function Services({ token, onError }) {
               <td><input type="number" value={s.duration_min} onChange={(e) => setRows(rows.map((x) => x.id === s.id ? { ...x, duration_min: Number(e.target.value) } : x))} /></td>
               <td><input type="number" value={s.price} onChange={(e) => setRows(rows.map((x) => x.id === s.id ? { ...x, price: Number(e.target.value) } : x))} /></td>
               <td><input type="checkbox" checked={!!s.active} onChange={(e) => setRows(rows.map((x) => x.id === s.id ? { ...x, active: e.target.checked } : x))} /></td>
-              <td><button onClick={() => save(s)}>حفظ</button></td>
+              <td><button onClick={() => save(s)}>Save</button></td>
             </tr>
           ))}
         </tbody>
@@ -272,11 +272,11 @@ function Staff({ token, onError }) {
 
   return (
     <>
-      <h3>إضافة عضو للفريق</h3>
+      <h3>Add a team member</h3>
       <div className="inline-form">
-        <input placeholder="الاسم" value={name} onChange={(e) => setName(e.target.value)} />
-        <input placeholder="الوظيفة" value={title} onChange={(e) => setTitle(e.target.value)} />
-        <button className="btn primary" onClick={async () => { await api.saveStaff(token, { name, title }); setName(''); setTitle(''); load(); }}>إضافة</button>
+        <input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+        <input placeholder="Role" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <button className="btn primary" onClick={async () => { await api.saveStaff(token, { name, title }); setName(''); setTitle(''); load(); }}>Add</button>
       </div>
       {rows.map((s) => (
         <div key={s.id} className="staff-card">
@@ -284,8 +284,8 @@ function Staff({ token, onError }) {
             <input value={s.name} onChange={(e) => setRows(rows.map((x) => x.id === s.id ? { ...x, name: e.target.value } : x))} />
             <input value={s.title} onChange={(e) => setRows(rows.map((x) => x.id === s.id ? { ...x, title: e.target.value } : x))} />
             <label className="check"><input type="checkbox" checked={!!s.active}
-              onChange={async (e) => { await api.saveStaff(token, { ...s, active: e.target.checked }); load(); }} /> ظاهر</label>
-            <button onClick={async () => { await api.saveStaff(token, s); load(); }}>حفظ</button>
+              onChange={async (e) => { await api.saveStaff(token, { ...s, active: e.target.checked }); load(); }} /> Visible</label>
+            <button onClick={async () => { await api.saveStaff(token, s); load(); }}>Save</button>
           </div>
           <div className="days-row">
             {DAYS.map((d, w) => {
@@ -311,16 +311,16 @@ function Days({ token, onError }) {
   useEffect(() => { load(); }, []);
   return (
     <>
-      <h3>قفل يوم (إجازة / عطلة)</h3>
+      <h3>Close a day (holiday / day off)</h3>
       <div className="inline-form">
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        <input placeholder="السبب (اختياري)" value={reason} onChange={(e) => setReason(e.target.value)} />
-        <button className="btn primary" onClick={async () => { await api.addBlockedDay(token, date, reason); setDate(''); setReason(''); load(); }}>قفل اليوم</button>
+        <input placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <button className="btn primary" onClick={async () => { await api.addBlockedDay(token, date, reason); setDate(''); setReason(''); load(); }}>Close day</button>
       </div>
       <ul className="list">
         {rows.map((r) => (
           <li key={r.date}>{r.date} {r.reason && `· ${r.reason}`}
-            <button className="danger" onClick={async () => { await api.removeBlockedDay(token, r.date); load(); }}>فتح</button>
+            <button className="danger" onClick={async () => { await api.removeBlockedDay(token, r.date); load(); }}>Reopen</button>
           </li>
         ))}
       </ul>
@@ -333,38 +333,38 @@ function Settings({ token, onError }) {
   const [pw, setPw] = useState({ current_password: '', new_password: '' });
   const [msg, setMsg] = useState('');
   useEffect(() => { api.settings(token).then(setS).catch((e) => onError(e.message)); }, []);
-  if (!s) return <p>جاري التحميل…</p>;
+  if (!s) return <p>Loading…</p>;
   return (
     <>
-      <h3>بيانات المكان</h3>
-      <label>اسم المكان
+      <h3>Business details</h3>
+      <label>Business name
         <input value={s.business_name} onChange={(e) => setS({ ...s, business_name: e.target.value })} />
       </label>
-      <label>تليفون
+      <label>Phone
         <input dir="ltr" value={s.business_phone} onChange={(e) => setS({ ...s, business_phone: e.target.value })} />
       </label>
-      <label>واتساب (بكود الدولة، مثال 2010xxxxxxxx)
+      <label>WhatsApp (with country code, e.g. 2010xxxxxxxx)
         <input dir="ltr" value={s.whatsapp} onChange={(e) => setS({ ...s, whatsapp: e.target.value })} />
       </label>
-      <label>الفترة بين كل ميعاد والتاني (دقيقة)
+      <label>Time between appointments (minutes)
         <input type="number" min="10" step="5" value={s.slot_step_min} onChange={(e) => setS({ ...s, slot_step_min: e.target.value })} />
       </label>
-      <label>الحجز متاح لقدام كام يوم
+      <label>How many days ahead can customers book
         <input type="number" min="1" max="60" value={s.booking_window_days} onChange={(e) => setS({ ...s, booking_window_days: e.target.value })} />
       </label>
-      <button className="btn primary" onClick={async () => { await api.saveSettings(token, s); setMsg('اتحفظت الإعدادات'); }}>حفظ</button>
+      <button className="btn primary" onClick={async () => { await api.saveSettings(token, s); setMsg('Settings saved'); }}>Save</button>
 
-      <h3>تغيير كلمة السر</h3>
-      <label>كلمة السر الحالية
+      <h3>Change password</h3>
+      <label>Current password
         <input type="password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} />
       </label>
-      <label>كلمة السر الجديدة (٨ حروف على الأقل)
+      <label>New password (at least 8 characters)
         <input type="password" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} />
       </label>
       <button className="btn" onClick={async () => {
-        try { await api.changePassword(token, pw.current_password, pw.new_password); setMsg('اتغيرت كلمة السر'); setPw({ current_password: '', new_password: '' }); }
-        catch (e) { onError(e.code === 'weak_password' ? 'كلمة السر قصيرة' : 'كلمة السر الحالية غلط'); }
-      }}>تغيير</button>
+        try { await api.changePassword(token, pw.current_password, pw.new_password); setMsg('Password changed'); setPw({ current_password: '', new_password: '' }); }
+        catch (e) { onError(e.code === 'weak_password' ? 'That password is too short' : 'The current password is wrong'); }
+      }}>Change</button>
       {msg && <p className="ok">{msg}</p>}
     </>
   );
