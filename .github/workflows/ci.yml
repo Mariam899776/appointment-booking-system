@@ -22,6 +22,8 @@ jobs:
           --health-retries 5
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/maw3id_test
+      # A fresh database has no admin; this is the first password the app hashes on start.
+      ADMIN_PASSWORD: clinic123
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
